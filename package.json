@@ -1,0 +1,20 @@
+{
+  "name": "bsb",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bridge Street Barbers booking diary and owner hub",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test",
+    "backup": "node server/backup.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "better-sqlite3": "^11.8.1",
+    "express": "^4.21.2",
+    "nodemailer": "^10.6.4"
+  }
+}

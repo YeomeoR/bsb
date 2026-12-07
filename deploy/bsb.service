@@ -1,0 +1,21 @@
+# listens on 127.0.0.1 only. put cloudflared in front for https.
+# copy this repo to /opt/bsb, variables in /etc/bsb.env, then:
+# sudo systemctl enable --now bsb
+[Unit]
+Description=Bridge Street Barbers
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bsb
+EnvironmentFile=/etc/bsb.env
+ExecStart=/usr/bin/env node server/index.js
+Restart=on-failure
+RestartSec=3
+User=bsb
+Group=bsb
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
