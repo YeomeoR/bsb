@@ -818,7 +818,15 @@ input:focus, select:focus, textarea:focus {
 
 fieldset { border: 2px solid var(--line); border-radius: var(--radius); }
 
-.notice { background: var(--cream-deep); border: 0; border-radius: var(--radius); }
+.notice {
+    background: var(--cream-deep);
+    border: 0;
+    border-radius: var(--radius);
+    /* a notice as wide as the page reads as a banner, so it stays with the form */
+    max-width: 30rem;
+    margin: 0 0 0.85rem;
+    padding: 0.55rem 0.8rem;
+}
 
 .visit-box { border: 0; border-radius: var(--radius-card); box-shadow: var(--shadow); }
 
@@ -851,6 +859,16 @@ fieldset { border: 2px solid var(--line); border-radius: var(--radius); }
 }
 
 .times button:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
+.times button:disabled,
+.times button:disabled:hover {
+    background: #f4f4f4;
+    color: #9a9a9a;
+    border-color: #e6e6e6;
+    cursor: default;
+    opacity: 1;
+    pointer-events: none;
+}
 
 .sat-price { color: var(--red); }
 
@@ -1090,4 +1108,531 @@ table { border-radius: var(--radius); }
     .days a, .shut { min-height: 2.8rem; font-size: 0.95rem; }
 
     .foot { padding-left: 0.8rem; padding-right: 0.8rem; overflow-wrap: anywhere; }
+}
+
+/* the original site: white page, the logo, one photograph, then a short menu */
+
+body {
+    background: #fff;
+    color: #161616;
+    padding-bottom: 0;
+}
+
+.top {
+    position: sticky;
+    background: rgba(255, 255, 255, 0.92);
+    color: #161616;
+    border-bottom: 1px solid #eee;
+    padding: 0.7rem 1.4rem;
+}
+
+.top a, .top .linkish { color: #161616; }
+
+.top nav a, .top nav .linkish {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    border-radius: 0;
+    padding: 0.4rem 0.2rem;
+}
+
+.top nav a:hover { background: transparent; text-decoration: underline; }
+
+.mark-shop img {
+    width: 4.25rem;
+    height: 4.25rem;
+    box-shadow: none;
+}
+
+.pole { display: none; }
+
+h1, h2, .mark {
+    font-family: "Avenir Next", Futura, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.hero-bleed {
+    margin: -1.5rem calc(50% - 50vw) 1.6rem;
+}
+
+.hero-bleed img {
+    display: block;
+    width: 100%;
+    height: min(52vw, 460px);
+    object-fit: cover;
+    object-position: center 42%;
+}
+
+.intro {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1.5rem 2rem;
+    margin: 0 0 2.2rem;
+}
+
+.intro h1 { margin: 0 0 0.35rem; font-size: clamp(2rem, 4vw, 2.8rem); }
+
+.intro .lead { max-width: 38rem; }
+
+.hero-actions { display: flex; gap: 0.6rem; margin: 0; flex: none; }
+
+button, .button {
+    border-radius: 999px;
+    background: #161616;
+    box-shadow: none;
+}
+
+a.button.button-line {
+    background: #fff;
+    color: #161616;
+    box-shadow: inset 0 0 0 1.5px #161616;
+}
+
+a.button.button-line:hover { background: #161616; color: #fff; }
+
+.menu-list { display: grid; gap: 0.7rem; margin: 0 0 2.4rem; }
+
+.menu-row {
+    display: grid;
+    grid-template-columns: 1fr 4.6rem;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.9rem 1rem;
+    border: 1px solid #eceae6;
+    border-radius: 16px;
+    text-decoration: none;
+    background: #fff;
+}
+
+.menu-row:hover { border-color: #161616; }
+
+.menu-row strong { display: block; font-size: 1.05rem; }
+
+.menu-note, .menu-price { display: block; color: #5c5c5c; font-weight: 500; font-size: 0.92rem; }
+
+.menu-price { margin-top: 0.25rem; color: #161616; }
+
+.menu-row img {
+    width: 4.6rem;
+    height: 4.6rem;
+    object-fit: cover;
+    object-position: center 30%;
+    border-radius: 10px;
+}
+
+.shop-band {
+    display: grid;
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: 0.8rem;
+    margin: 0 0 2.4rem;
+}
+
+.shop-band img {
+    display: block;
+    width: 100%;
+    height: 22rem;
+    object-fit: cover;
+    border-radius: 16px;
+}
+
+.shop-band figcaption {
+    margin-top: 0.45rem;
+    color: #5c5c5c;
+    font-size: 0.92rem;
+}
+
+.hours {
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    max-width: 24rem;
+}
+
+.hours th, .hours td,
+.hours tr:nth-child(even) th,
+.hours tr:nth-child(even) td { border-bottom: 1px solid #eee; background: transparent; }
+
+.card h2::before, .choice h2::before { display: none; }
+
+.card, .choice {
+    background: #fff;
+    border: 1px solid #eceae6;
+    box-shadow: none;
+    border-radius: 16px;
+}
+
+.foot {
+    /* position: static; */
+    background: #161616;
+    color: #f4f4f4;
+}
+
+.foot a { color: #f4f4f4; }
+
+.foot::before {
+    height: 3px;
+    background: #e10600;
+}
+
+@media (max-width: 900px) {
+    .hero-bleed { margin-top: -1rem; }
+
+    .intro { display: grid; align-items: start; }
+
+    .shop-band { grid-template-columns: 1fr; }
+
+    .shop-band img { height: 16rem; }
+}
+
+/* the chart controls share one line, and the heading stays quiet */
+.is-admin h1 {
+    font-size: 1.45rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.chart-bar { align-items: center; gap: 0.5rem 0.7rem; }
+
+.step-link {
+    min-height: 36px;
+    padding: 0 0.7rem;
+    border-radius: 8px;
+    border-width: 1px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.chart-jump { align-items: center; gap: 0.4rem; }
+
+.chart-jump label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.chart-jump input,
+.chart-jump button {
+    min-height: 36px;
+    height: 36px;
+    padding: 0 0.7rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+/* the address stays on the bottom edge of the window */
+body,
+.is-admin { padding-bottom: 8.5rem; }
+
+.foot,
+.is-admin .foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+}
+
+/* headings stay at a speaking weight, and a date button lines up with its field */
+h1, h2 { font-weight: 600; letter-spacing: 0; }
+
+.is-admin h2 { font-size: 1.08rem; }
+
+.is-admin .inline { align-items: end; gap: 0.45rem 0.6rem; }
+
+.is-admin .inline input,
+.is-admin .inline select,
+.is-admin button:not(.linkish) {
+    min-height: 36px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    box-shadow: none;
+}
+
+.is-admin button:not(.linkish) { padding: 0.35rem 0.8rem; }
+
+/* cards stay a reading width, with their own photograph on top */
+.menu-list,
+.choices {
+    grid-template-columns: repeat(auto-fill, minmax(14.5rem, 17rem));
+    justify-content: start;
+}
+
+.menu-row,
+.choice,
+.card,
+button:not(.linkish),
+a.button { position: relative; }
+
+.menu-row,
+.choice,
+.card { overflow: hidden; }
+
+.menu-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    padding: 0;
+}
+
+.menu-row img,
+.choice img {
+    /* the sheet is transparent, so the object sits on the card like a sticker */
+    width: 100%;
+    height: 8.75rem;
+    border-radius: 0;
+    object-fit: contain;
+    object-position: center;
+    background: transparent;
+    padding: 0.45rem 0.7rem 0;
+    box-sizing: border-box;
+}
+
+.menu-row > span { padding: 0.8rem 0.95rem 1rem; }
+
+.choice { padding: 0 0 0.35rem; }
+
+.choice h2 {
+    margin: 0.8rem 0.95rem 0.15rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.choice > p { margin: 0 0.95rem 0.45rem; }
+
+.choice .picks { margin: 0 0.35rem; }
+
+/* the bottom edge turns like a pole while the pointer is on the card or the button */
+.menu-row::after,
+.choice::after,
+.card::after
+/* button:not(.linkish)::after, */
+/* a.button::after */
+{
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        -28deg,
+        #e10600 0 8px,
+        #f7f4ef 8px 13px,
+        #1c3358 13px 21px
+    );
+    background-size: 42px 100%;
+    transition: height 0.18s ease;
+}
+
+.menu-row:hover::after,
+.choice:hover::after,
+.card:hover::after
+/* button:not(.linkish):hover::after, */
+/* a.button:hover::after */
+{
+    height: 4px;
+    animation: pole-turn 0.7s linear infinite;
+}
+
+@keyframes pole-turn {
+    to { background-position: 42px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu-row:hover::after,
+    .choice:hover::after,
+    .card:hover::after { animation: none; }
+    /* button:not(.linkish):hover::after, */
+    /* a.button:hover::after { animation: none; } */
+}
+
+/* a button hover fills the button; the pole stripe stays on the cards */
+button:not(.linkish)::after,
+a.button::after {
+    content: none;
+    animation: none;
+    height: 0;
+}
+
+button, .button {
+    min-height: 34px;
+    padding: 0.28rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    box-shadow: none;
+}
+
+button:hover:not(.linkish),
+a.button:hover {
+    background: #e10600;
+    color: #fff;
+}
+
+a.button.button-line:hover {
+    background: #161616;
+    color: #fff;
+}
+
+.is-admin button:not(.linkish),
+.is-admin .inline input,
+.is-admin .inline select,
+.chart-jump input,
+.chart-jump button {
+    min-height: 34px;
+    height: auto;
+    padding: 0.28rem 0.75rem;
+}
+
+/* the sign-in page is only the password field, with the button on its right */
+.gate {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.85rem;
+    min-height: calc(100dvh - 14rem);
+}
+
+.gate .stack {
+    width: min(100%, 22rem);
+    justify-items: center;
+    text-align: center;
+}
+
+.gate .stack > button { justify-self: center; }
+
+.reset-link { margin: 0; font-size: 0.85rem; }
+
+.sign-in {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    /* min-height: calc(100dvh - 14rem); */
+    min-height: 0;
+    margin: 0;
+}
+
+.sign-in input {
+    width: 15rem;
+    max-width: calc(100% - 3rem);
+    min-height: 34px;
+    margin: 0;
+}
+
+.sign-in button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+}
+
+.sign-in button::before { content: "→"; font-size: 1rem; line-height: 1; }
+
+/* the status colour stays; the pattern says which cut it is */
+.bar-senior,
+.swatch.bar-senior {
+    background-image: repeating-linear-gradient(-32deg, transparent 0 3px, rgba(255, 255, 255, 0.45) 3px 5px);
+}
+
+.bar-child,
+.swatch.bar-child {
+    background-image: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(255, 255, 255, 0.45) 3px 5px);
+}
+
+.bar-beard,
+.swatch.bar-beard {
+    background-image: repeating-linear-gradient(to right, transparent 0 3px, rgba(255, 255, 255, 0.45) 3px 5px);
+}
+
+.bar-mix,
+.swatch.bar-mix {
+    background-image:
+        repeating-linear-gradient(-32deg, transparent 0 4px, rgba(255, 255, 255, 0.4) 4px 5px),
+        repeating-linear-gradient(32deg, transparent 0 4px, rgba(255, 255, 255, 0.4) 4px 5px);
+}
+
+.bar-cancelled.bar-senior {
+    background-image: repeating-linear-gradient(-32deg, transparent 0 3px, rgba(22, 22, 22, 0.35) 3px 5px);
+}
+
+.bar-cancelled.bar-child {
+    background-image: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(22, 22, 22, 0.35) 3px 5px);
+}
+
+.bar-cancelled.bar-beard {
+    background-image: repeating-linear-gradient(to right, transparent 0 3px, rgba(22, 22, 22, 0.35) 3px 5px);
+}
+
+.bar-cancelled.bar-mix {
+    background-image:
+        repeating-linear-gradient(-32deg, transparent 0 4px, rgba(22, 22, 22, 0.28) 4px 5px),
+        repeating-linear-gradient(32deg, transparent 0 4px, rgba(22, 22, 22, 0.28) 4px 5px);
+}
+
+/* .gantt-row { align-items: start; } */
+/* .gantt-track, .gantt-label { height: 3rem; min-height: 3rem; max-height: 3rem; } */
+/* .gantt-names { white-space: nowrap; text-overflow: ellipsis; } */
+/* two names at most, each on its own line; the chip keeps one height */
+.gantt-row { align-items: stretch; }
+
+.gantt-track,
+.gantt-label {
+    height: auto;
+    min-height: 2.75rem;
+    max-height: none;
+}
+
+.gantt-label { overflow: visible; align-content: center; }
+
+.gantt-names { display: grid; gap: 0.05rem; }
+
+.gantt-who {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    color: #5c5c5c;
+    text-decoration: none;
+}
+
+.gantt-more {
+    font-size: 0.75rem;
+    line-height: 1.25;
+    color: #5c5c5c;
+    text-decoration: none;
+}
+
+.bar { top: 50%; height: 1.35rem; margin-top: -0.675rem; }
+
+/* a block fills the hour from the top of the day to the bottom */
+.gantt-block {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    margin-top: 0;
+    z-index: 0;
+    left: calc(var(--start) / var(--axis) * 100%);
+    width: calc(var(--span) / var(--axis) * 100%);
+    background-color: #6e4b2a;
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 4px,
+        rgba(255, 255, 255, 0.16) 4px 8px
+    );
 }

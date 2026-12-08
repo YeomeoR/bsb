@@ -4,6 +4,7 @@ const path = require("path");
 const { openDatabase, ensureAdmin } = require("./db");
 const { createApp } = require("./app");
 const { createMailer } = require("./mail");
+const { startDiaryMail } = require("./diaryMail");
 
 const secret = process.env.SESSION_SECRET || "";
 if (secret.length < 16 || secret.includes("replace-with")) {
@@ -23,19 +24,23 @@ if (!ensureAdmin(db, process.env.ADMIN_PASSWORD || "") && !db.prepare("SELECT id
     console.error("Owner sign-in is not set. Set ADMIN_PASSWORD to at least 10 characters and restart.");
 }
 
+// const mail = createMailer({
+//     host: process.env.SMTP_HOST || "",
+//     port: process.env.SMTP_PORT || "587",
+//     user: process.env.SMTP_USER || "",
+//     pass: process.env.SMTP_PASS || "",
+//     from: process.env.MAIL_FROM || "",
+// });
+const mail = createMailer();
 const app = createApp({
     db,
     sessionSecret: secret,
     cookieSecure: process.env.COOKIE_SECURE === "1",
     now: () => new Date(),
-    mail: createMailer({
-        host: process.env.SMTP_HOST || "",
-        port: process.env.SMTP_PORT || "587",
-        user: process.env.SMTP_USER || "",
-        pass: process.env.SMTP_PASS || "",
-        from: process.env.MAIL_FROM || "",
-    }),
+    mail,
 });
+// one morning list, at 07:00 shop time, to the ntfy topic saved in settings
+startDiaryMail(db, mail);
 
 // the Pi stays on localhost. cloudflared is the public door.
 app.listen(port, "127.0.0.1", () => {

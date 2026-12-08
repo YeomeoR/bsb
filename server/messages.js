@@ -15,6 +15,11 @@ const ERRORS = {
     busy: "The diary is busy. Try again in a few minutes.",
     duplicate: "That category already exists.",
     unauthorised: "Sign in required.",
+    mismatch: "The new passwords do not match.",
+    same: "Choose a different password.",
+    weak: "Use at least 10 characters, and not a common placeholder.",
+    mail: "The notification could not be sent. Check the ntfy topic.",
+    reset_bad: "That reset link has expired. Ask for another.",
 };
 
 const SAVED = {
@@ -29,6 +34,11 @@ const SAVED = {
     cancel: "Booking cancelled.",
     moved: "Time updated.",
     deleted: "Removed.",
+    password: "Password updated. Other sessions are signed out.",
+    // email: "Diary email saved.",
+    ntfy: "ntfy topic saved.",
+    diary: "Today's list has been sent.",
+    reset_sent: "If an ntfy topic is saved, a reset link is on its way.",
 };
 
 function messageFor(code) {

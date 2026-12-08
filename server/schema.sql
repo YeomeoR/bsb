@@ -9,7 +9,13 @@ CREATE TABLE IF NOT EXISTS settings (
   timezone TEXT NOT NULL,
   cancellation_lead_minutes INTEGER NOT NULL,
   hold_minutes INTEGER NOT NULL,
-  slot_minutes INTEGER NOT NULL
+  slot_minutes INTEGER NOT NULL,
+  -- diary_email is unused. notices go to ntfy.
+  diary_email TEXT,
+  diary_sent_on TEXT,
+  -- blank topic means do not send. the name is a secret: anyone who knows it can read the messages.
+  ntfy_topic TEXT,
+  ntfy_server TEXT
 );
 
 CREATE TABLE IF NOT EXISTS opening_hours (
@@ -121,4 +127,30 @@ CREATE TABLE IF NOT EXISTS blocked_time (
 CREATE TABLE IF NOT EXISTS admin_user (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   password_hash TEXT NOT NULL
+);
+
+-- the cookie only names a row. sign-out and a password change delete the row.
+CREATE TABLE IF NOT EXISTS admin_session (
+  id TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- the reset link is the only copy of the token. the table keeps its hash.
+CREATE TABLE IF NOT EXISTS password_reset (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  token_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS login_guard (
+  ip TEXT PRIMARY KEY,
+  failures INTEGER NOT NULL,
+  locked_until INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reset_guard (
+  ip TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  window_start INTEGER NOT NULL
 );

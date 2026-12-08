@@ -26,6 +26,9 @@ function backup() {
     const db = new Database(dbPath, { readonly: true, fileMustExist: true });
     return db.backup(dest).then(() => {
         db.close();
+        // the copy holds the same password hash and customer rows
+        fs.chmodSync(dest, 0o600);
+        if (!fs.existsSync(path.join(dir, "package.json"))) fs.chmodSync(dir, 0o700);
         prune(dir);
         return dest;
     });

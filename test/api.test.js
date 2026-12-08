@@ -5,6 +5,9 @@ const assert = require("node:assert/strict");
 const bcrypt = require("bcrypt");
 const { openDatabase } = require("../server/db");
 const { createApp } = require("../server/app");
+const { createMailer } = require("../server/mail");
+const { clientIp } = require("../server/auth");
+const { tickDiary } = require("../server/diaryMail");
 
 const HASH = bcrypt.hashSync("correct-horse", 4);
 const SECRET = "test-secret-123456";
@@ -28,6 +31,7 @@ async function withApp(fn, options = {}) {
         db,
         sessionSecret: SECRET,
         cookieSecure: false,
+        passwordRounds: 4,
         now: () => clock,
         mail: options.mail || null,
     });
@@ -96,8 +100,18 @@ test("the menu and the shop clock are public", async () => {
         assert.equal(home.status, 200, "the home page loads");
         assert.match(home.text, /Bridge Street Barbers/, "the shop name is on the page");
         assert.match(home.text, /Pay at the shop/, "the page says payment is at the shop");
-        assert.match(home.text, /src="\/chair\.jpg\?v=2"/, "the chair photograph is the hero");
+        assert.match(home.text, /src="\/chair-hero\.jpg\?v=1"/, "the wide crop of the chair is the hero");
         assert.match(home.text, /alt="The chair at Bridge Street Barbers"/, "the hero names the chair");
+        assert.match(home.text, /src="\/tools\.jpg\?v=1"/, "the tools photograph is on the page");
+        assert.match(home.text, /Takara Belmont Elegance 225/, "the page names the closest chair still made");
+        assert.match(home.text, /class="menu-row"/, "each service is one row");
+        assert.match(home.text, /src="\/cut-senior\.png\?v=2"/, "the seniors card has its own sticker");
+        assert.match(home.text, /src="\/cut-gents\.png\?v=2"/, "the gents card has its own sticker");
+        assert.match(home.text, /src="\/cut-child\.png\?v=2"/, "the child card has its own sticker");
+        assert.match(home.text, /src="\/cut-beard\.png\?v=2"/, "the beard card has its own sticker");
+        const css = await api(base, "/styles.css");
+        assert.match(css.text, /@keyframes pole-turn/, "the bottom hover turns like a barber pole");
+        assert.match(css.text, /\.is-admin \.inline \{ align-items: end/, "a day button sits level with its field");
         assert.match(home.text, /£14\.00 <em class="sat-price">\(Saturday £17\.00\)<\/em>/, "the saturday price sits in brackets");
         assert.match(home.text, /£27\.00 <em class="sat-price">\(Saturday £51\.00\)<\/em>/, "three children show the saturday price in brackets");
         const header = home.text.split("</nav>")[0];
@@ -129,6 +143,7 @@ test("choose a cut shows one card per service with its options as rows", async (
     await withApp(async ({ base }) => {
         const page = await api(base, "/book");
         assert.equal((page.text.match(/<section class="choice">/g) || []).length, 4, "four services make four cards");
+        assert.match(page.text, /<img src="\/cut-gents\.png\?v=2"/, "a choose-a-cut card carries the gents sticker");
         assert.equal((page.text.match(/<h2>Gents haircut<\/h2>/g) || []).length, 1, "the gents name is said once, not once per option");
         assert.equal((page.text.match(/class="pick"/g) || []).length, 8, "every option is still a row to tap");
         assert.match(page.text, /1 person <span class="pick-time">20 min<\/span><\/span>\s*<span class="pick-price">£14\.00 <em class="sat-price">\(Saturday £17\.00\)<\/em>/, "a row carries the time and both prices");
@@ -195,6 +210,15 @@ test("the chart page places bookings on their times", async () => {
         const stranger = await api(base, "/admin/chart");
         assert.equal(stranger.status, 303, "the chart needs the owner");
         assert.equal(stranger.headers.get("location"), "/admin/login", "a stranger is sent to sign in");
+        const gate = await api(base, "/admin/login");
+        assert.equal(/<h1>/.test(gate.text), false, "the sign-in page has no heading");
+        assert.match(gate.text, /class="sign-in">\s*<input name="password" type="password"/, "the page is a password field with the button beside it");
+        assert.equal(/<label>/.test(gate.text), false, "the password field has no label copy");
+        assert.match(gate.text, /<button type="submit" aria-label="Sign in"><\/button>/, "the button has no visible copy");
+        const look = await api(base, "/styles.css");
+        assert.match(look.text, /button:hover:not\(\.linkish\),\s*a\.button:hover \{\s*background: #e10600/, "a button hover fills the button");
+        assert.match(look.text, /button, \.button \{\s*min-height: 34px/, "buttons are a slim height");
+        assert.match(look.text, /\.notice \{[^}]*max-width: 30rem/, "a notice stays the width of the form");
         const cookie = await login(base);
         const gents = await optionId(base, "Gents haircut", "1 person");
         const day = await api(base, `/api/availability?optionId=${gents}&date=2026-12-08`);
@@ -216,6 +240,19 @@ test("the chart page places bookings on their times", async () => {
         assert.equal(page.status, 200, "the owner can open the chart");
         assert.match(page.text, /Sam Chart/, "the booking name is on the chart");
         assert.match(page.text, /slot-280-20/, "12:20 lasts 20 minutes and starts 280 minutes after 07:40");
+        assert.match(page.text, /class="bar bar-confirmed bar-adult slot-280-20"/, "a gents cut is a solid adult bar");
+        const blocked = await api(base, "/api/admin/blocks", {
+            method: "POST",
+            cookie,
+            body: { date: "2026-12-08", start: "13:00", end: "14:00", reason: "Lunch" },
+        });
+        assert.equal(blocked.status, 201, "the owner can block an hour");
+        const withBlock = await api(base, "/admin/chart", { cookie });
+        assert.match(withBlock.text, /class="gantt-block slot-320-60"/, "13:00–14:00 fills that hour on the chart");
+        assert.equal(/bar-block slot-320-60/.test(withBlock.text), false, "a block is not drawn as a booking chip");
+        assert.match(page.text, /class="gantt-who"[^>]*>Sam Chart</, "the chart shows the customer name");
+        assert.match(look.text, /max-height: none/, "a day is not clamped to one clipped line");
+        assert.match(look.text, /\.bar \{ top: 50%; height: 1\.35rem; margin-top: -0\.675rem; \}/, "a chip keeps its height");
         assert.match(page.text, /tick-at-0[^>]*>07:40/, "the opening time is labelled");
         assert.doesNotMatch(page.text, /tick-at-20"/, "08:00 is not drawn on top of 07:40");
         assert.match(page.text, /tick-at-80[^>]*>09:00/, "the next hour label is 09:00");
@@ -316,6 +353,12 @@ test("availability, hold, overlap, expiry, and cancel go through the API", async
         const clash = await api(base, "/api/holds", { method: "POST", body: { optionId: gents, start: slot.start } });
         assert.equal(clash.status, 409, "the same chair cannot be held twice");
         assert.equal(clash.json.error.code, "unavailable", "the clash says the time is not free");
+        const book = await api(base, `/book?option=${gents}&date=2026-12-08`);
+        assert.equal(book.text.includes(`value="${slot.start}"`), false, "a taken time has no booking control");
+        assert.match(book.text, /disabled aria-label="12:20 taken"/, "the taken time is shown and cannot be clicked");
+        const posted = await api(base, "/book/hold", { method: "POST", body: { optionId: gents, start: slot.start } });
+        assert.equal(posted.status, 303, "a posted taken time is refused");
+        assert.match(posted.headers.get("location"), /error=unavailable/, "the refusal sends the customer back to choose another time");
 
         const later = day.json.slots.find((item) => item.label === "15:00");
         const second = await api(base, "/api/holds", { method: "POST", body: { optionId: gents, start: later.start } });
@@ -393,7 +436,8 @@ test("admin routes refuse strangers and record money", async () => {
 
 test("a visit can add a service, move, and be found by phone", async () => {
     const sent = [];
-    await withApp(async ({ base, setNow }) => {
+    await withApp(async ({ base, setNow, db }) => {
+        db.prepare("UPDATE settings SET ntfy_topic = ? WHERE id = 1").run("bsb-owner-topic1");
         const gents = await optionId(base, "Gents haircut", "1 person");
         const beard = await optionId(base, "Beard trim", "Trim");
         const seniors = await optionId(base, "Seniors haircut", "1 person");
@@ -416,10 +460,10 @@ test("a visit can add a service, move, and be found by phone", async () => {
             body: { firstName: "Sam", lastName: "Visit", phone: "07900888777", email: "sam@example.com" },
         });
         assert.equal(confirmed.status, 200, "the combined visit confirms");
-        assert.equal(sent.length, 1, "a confirmation email is handed to the mailer");
-        assert.match(sent[0].text, /Neil Whitehouse/, "the email names Neil");
-        assert.match(sent[0].text, new RegExp(hold.json.reference), "the email has the reference");
-        assert.equal(sent[0].to, "sam@example.com", "the email goes to the address on the booking");
+        assert.equal(sent.length, 1, "a booking notice is handed to ntfy");
+        assert.match(sent[0].text, /Neil Whitehouse/, "the notice names Neil");
+        assert.match(sent[0].text, new RegExp(hold.json.reference), "the notice has the reference");
+        assert.equal(sent[0].to, "bsb-owner-topic1", "the notice goes to the ntfy topic");
         const found = await api(base, "/api/bookings?phone=07900 888 777&lastName=visit");
         assert.equal(found.json.bookings.length, 1, "the phone number and last name find the upcoming visit");
         assert.equal(found.json.bookings[0].reference, hold.json.reference, "the phone lookup returns that reference");
@@ -441,7 +485,7 @@ test("a visit can add a service, move, and be found by phone", async () => {
         assert.equal(moved.status, 200, "the visit can move before the deadline");
         assert.equal(moved.json.time, "15:00", "the visit is now at 15:00");
         assert.equal(moved.json.pricePence, 2700, "a weekday move keeps the weekday price");
-        assert.equal(sent.length, 2, "moving sends another confirmation");
+        assert.equal(sent.length, 2, "moving sends another notice");
         const freed = await api(base, `/api/availability?optionId=${gents}&date=2026-12-08`);
         assert.equal(freed.json.slots.some((item) => item.label === "12:20"), true, "the old time is free again");
         const morning = freed.json.slots.find((item) => item.label === "09:00");
@@ -494,7 +538,8 @@ test("a visit can add a service, move, and be found by phone", async () => {
 });
 
 test("a broken mailer does not undo the booking", async () => {
-    await withApp(async ({ base }) => {
+    await withApp(async ({ base, db }) => {
+        db.prepare("UPDATE settings SET ntfy_topic = ? WHERE id = 1").run("bsb-owner-topic1");
         const gents = await optionId(base, "Gents haircut", "1 person");
         const day = await api(base, `/api/availability?optionId=${gents}&date=2026-12-08`);
         const slot = day.json.slots.find((item) => item.label === "10:00");
@@ -503,7 +548,7 @@ test("a broken mailer does not undo the booking", async () => {
             method: "POST",
             body: { firstName: "Ned", lastName: "Post", phone: "07900888555", email: "ned@example.com" },
         });
-        assert.equal(confirmed.status, 200, "the booking stands when email fails");
+        assert.equal(confirmed.status, 200, "the booking stands when ntfy fails");
         assert.equal(confirmed.json.status, "confirmed", "the booking is confirmed");
     }, {
         mail: {
@@ -548,4 +593,247 @@ test("a hostile name does not drop the bookings table", async () => {
         const again = await api(base, `/api/bookings/${held.json.reference}`);
         assert.equal(again.status, 200, "the booking row is still there");
     });
+});
+
+test("a forwarding header cannot choose the lock bucket", () => {
+    const tunnel = {
+        socket: { remoteAddress: "127.0.0.1" },
+        headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.4" },
+    };
+    assert.equal(clientIp(tunnel), "203.0.113.9", "the tunnel's client address is the cloudflare header");
+    const spoofed = {
+        socket: { remoteAddress: "198.51.100.8" },
+        headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "203.0.113.9" },
+    };
+    assert.equal(clientIp(spoofed), "198.51.100.8", "a direct connection ignores a client-supplied address");
+    const junk = {
+        socket: { remoteAddress: "127.0.0.1" },
+        headers: { "cf-connecting-ip": "not-an-ip" },
+    };
+    assert.equal(clientIp(junk), "127.0.0.1", "a header that is not an address is ignored");
+});
+
+test("sign-out and a password change both kill the old cookie", async () => {
+    await withApp(async ({ base, db }) => {
+        const first = await api(base, "/api/admin/login", { method: "POST", body: { password: "correct-horse" } });
+        const issued = first.headers.getSetCookie().join(" ");
+        assert.match(issued, /HttpOnly/, "the owner cookie is not readable by script");
+        assert.match(issued, /SameSite=Strict/, "another site does not send the owner cookie");
+        const cookie = issued.split(";")[0];
+        const out = await api(base, "/api/admin/logout", { method: "POST", cookie });
+        assert.equal(out.status, 200, "sign-out answers");
+        const afterOut = await api(base, "/api/admin/day?date=2026-12-08", { cookie });
+        assert.equal(afterOut.status, 401, "the signed-out cookie no longer opens the diary");
+
+        const again = await login(base);
+        db.prepare("DELETE FROM admin_session").run();
+        const forged = await api(base, "/api/admin/day?date=2026-12-08", { cookie: again });
+        assert.equal(forged.status, 401, "a cookie with no session row is refused");
+
+        const live = await login(base);
+        const mismatch = await api(base, "/admin/password", {
+            method: "POST",
+            cookie: live,
+            body: { current: "correct-horse", next: "correct-horse-2", again: "different-horse" },
+        });
+        assert.match(mismatch.headers.get("location"), /error=mismatch/, "the two new passwords must match");
+        const weak = await api(base, "/admin/password", {
+            method: "POST",
+            cookie: live,
+            body: { current: "correct-horse", next: "short", again: "short" },
+        });
+        assert.match(weak.headers.get("location"), /error=weak/, "a short password is refused");
+        const wrong = await api(base, "/admin/password", {
+            method: "POST",
+            cookie: live,
+            body: { current: "not-the-password", next: "correct-horse-2", again: "correct-horse-2" },
+        });
+        assert.match(wrong.headers.get("location"), /error=login/, "the current password is checked");
+        const changed = await api(base, "/admin/password", {
+            method: "POST",
+            cookie: live,
+            body: { current: "correct-horse", next: "correct-horse-2", again: "correct-horse-2" },
+        });
+        assert.equal(changed.status, 303, "the new password is saved");
+        assert.match(changed.headers.get("location"), /saved=password/, "the page says the password changed");
+        const stale = await api(base, "/api/admin/day?date=2026-12-08", { cookie: live });
+        assert.equal(stale.status, 401, "the cookie from before the change is refused");
+        const fresh = changed.headers.getSetCookie().map((item) => item.split(";")[0]).join("; ");
+        const day = await api(base, "/api/admin/day?date=2026-12-08", { cookie: fresh });
+        assert.equal(day.status, 200, "the new cookie opens the diary");
+        const oldPassword = await api(base, "/api/admin/login", { method: "POST", body: { password: "correct-horse" } });
+        assert.equal(oldPassword.status, 401, "the old password no longer signs in");
+        const newPassword = await api(base, "/api/admin/login", { method: "POST", body: { password: "correct-horse-2" } });
+        assert.equal(newPassword.status, 200, "the new password signs in");
+    });
+});
+
+test("a reset link works once and only when an ntfy topic is saved", async () => {
+    const sent = [];
+    await withApp(async ({ base, db }) => {
+        const gate = await api(base, "/admin/login");
+        assert.match(gate.text, /href="\/admin\/reset"/, "sign-in offers a password reset");
+        const quiet = await api(base, "/admin/reset-request", { method: "POST", body: {} });
+        assert.match(quiet.headers.get("location"), /saved=reset_sent/, "the page does not say whether a topic is saved");
+        assert.equal(sent.length, 0, "no topic means no notification");
+        db.prepare("UPDATE settings SET ntfy_topic = ? WHERE id = 1").run("bsb-owner-topic1");
+        const asked = await api(base, "/admin/reset-request", { method: "POST", body: {} });
+        assert.match(asked.headers.get("location"), /saved=reset_sent/, "the request is accepted");
+        assert.equal(sent.length, 1, "one reset notice is sent");
+        assert.equal(sent[0].to, "bsb-owner-topic1", "the reset goes to the ntfy topic");
+        const found = sent[0].text.match(/\/admin\/reset\/([A-Za-z0-9_-]+)/);
+        assert.ok(found, "the notice carries the reset link");
+        db.prepare("UPDATE password_reset SET expires_at = ? WHERE id = 1").run(Date.now() - 1000);
+        const stale = await api(base, `/admin/reset/${found[1]}`);
+        assert.equal(stale.status, 400, "an expired link does not show the form");
+        const again = await api(base, "/admin/reset-request", { method: "POST", body: {} });
+        assert.match(again.headers.get("location"), /saved=reset_sent/, "a fresh link can be asked for");
+        const link = sent[1].text.match(/\/admin\/reset\/([A-Za-z0-9_-]+)/);
+        const weak = await api(base, `/admin/reset/${link[1]}`, {
+            method: "POST",
+            body: { next: "short", again: "short" },
+        });
+        assert.match(weak.headers.get("location"), /error=weak/, "the new password still has to be long enough");
+        const done = await api(base, `/admin/reset/${link[1]}`, {
+            method: "POST",
+            body: { next: "correct-horse-9", again: "correct-horse-9" },
+        });
+        assert.equal(done.status, 303, "the reset sets the password");
+        assert.match(done.headers.get("location"), /\/admin\?saved=password/, "the owner lands in the diary");
+        const reused = await api(base, `/admin/reset/${link[1]}`, {
+            method: "POST",
+            body: { next: "another-password-99", again: "another-password-99" },
+        });
+        assert.match(reused.headers.get("location"), /error=reset_bad/, "the link cannot be used twice");
+        const oldPassword = await api(base, "/api/admin/login", { method: "POST", body: { password: "correct-horse" } });
+        assert.equal(oldPassword.status, 401, "the password from before the reset is refused");
+        const nextPassword = await api(base, "/api/admin/login", { method: "POST", body: { password: "another-password-99" } });
+        assert.equal(nextPassword.status, 401, "the second attempt did not change the password");
+        const signed = await api(base, "/api/admin/login", { method: "POST", body: { password: "correct-horse-9" } });
+        assert.equal(signed.status, 200, "the password from the link signs in");
+    }, {
+        mail: {
+            async sendConfirmation(message) {
+                sent.push(message);
+            },
+        },
+    });
+});
+
+test("settings stores the ntfy topic and the morning list goes once", async () => {
+    const sent = [];
+    await withApp(async ({ base, db }) => {
+        const stranger = await api(base, "/admin/settings");
+        assert.equal(stranger.status, 303, "settings needs the owner");
+        const cookie = await login(base);
+        const saved = await api(base, "/admin/settings/notify", {
+            method: "POST",
+            cookie,
+            body: { topic: "bsb-owner-topic1", server: "https://ntfy.example" },
+        });
+        assert.match(saved.headers.get("location"), /saved=ntfy/, "the topic is saved");
+        const page = await api(base, "/admin/settings", { cookie });
+        assert.match(page.text, /value="bsb-owner-topic1"/, "the saved topic is shown");
+        assert.match(page.text, /value="https:\/\/ntfy\.example"/, "the saved server is shown");
+        assert.match(page.text, /class="actions">\s*<button type="submit">Save<\/button>\s*<button type="submit" formaction="\/admin\/diary\/send">/, "save and send share one row");
+        assert.match(page.text, /name="current"/, "the password form is on the settings page");
+        const bad = await api(base, "/admin/settings/notify", {
+            method: "POST",
+            cookie,
+            body: { topic: "nope", server: "https://ntfy.sh" },
+        });
+        assert.match(bad.headers.get("location"), /error=invalid/, "a short topic is refused");
+        const badServer = await api(base, "/admin/settings/notify", {
+            method: "POST",
+            cookie,
+            body: { topic: "bsb-owner-topic1", server: "http://evil.example" },
+        });
+        assert.match(badServer.headers.get("location"), /error=invalid/, "a public http server is refused");
+        const gents = await optionId(base, "Gents haircut", "1 person");
+        const day = await api(base, `/api/availability?optionId=${gents}&date=2026-12-08`);
+        const slot = day.json.slots.find((item) => item.label === "10:00");
+        const booking = await api(base, "/api/admin/bookings", {
+            method: "POST",
+            cookie,
+            body: {
+                optionId: gents,
+                start: slot.start,
+                firstName: "Pat",
+                lastName: "List",
+                phone: "07900999000",
+                source: "phone",
+            },
+        });
+        assert.equal(booking.status, 201, "the appointment is in the diary");
+        await api(base, "/api/admin/blocks", {
+            method: "POST",
+            cookie,
+            body: { date: "2026-12-08", start: "13:00", end: "14:00", reason: "Lunch" },
+        });
+        const missed = await tickDiary(db, null, new Date("2026-12-08T08:00:00.000Z"));
+        assert.equal(missed.sent, false, "nothing is sent when ntfy is not set up");
+        assert.equal(
+            db.prepare("SELECT diary_sent_on FROM settings WHERE id = 1").get().diary_sent_on,
+            null,
+            "a failed send is not marked as delivered"
+        );
+        const monday = await tickDiary(db, { async sendConfirmation(message) { sent.push(message); } }, new Date("2026-12-07T07:00:00.000Z"));
+        assert.equal(monday.sent, true, "a closed morning still sends");
+        assert.match(sent[0].text, /The shop is closed\./, "monday says the shop is closed");
+        const early = await tickDiary(db, { async sendConfirmation(message) { sent.push(message); } }, new Date("2026-12-08T06:30:00.000Z"));
+        assert.equal(early.reason, "early", "before 07:00 the list waits");
+        assert.equal(sent.length, 1, "the early check does not send");
+        const morning = await tickDiary(db, { async sendConfirmation(message) { sent.push(message); } }, new Date("2026-12-08T07:00:00.000Z"));
+        assert.equal(morning.sent, true, "the 07:00 list is sent");
+        assert.equal(sent[1].to, "bsb-owner-topic1", "the list goes to the saved topic");
+        assert.match(sent[1].subject, /Tuesday 8 Dec 2026/, "the subject names the day");
+        assert.match(sent[1].text, /10:00–10:20 Pat List · 07900999000/, "the appointment is on the list");
+        assert.match(sent[1].text, /13:00–14:00 Blocked · Lunch/, "the blocked hour is on the list");
+        const repeat = await tickDiary(db, { async sendConfirmation(message) { sent.push(message); } }, new Date("2026-12-08T09:00:00.000Z"));
+        assert.equal(repeat.reason, "sent", "the same morning is not sent twice");
+        assert.equal(sent.length, 2, "only one tuesday notice was produced");
+        const button = await api(base, "/admin/diary/send", { method: "POST", cookie });
+        assert.match(button.headers.get("location"), /saved=diary/, "send now uses the saved topic");
+        assert.equal(sent.length, 3, "the button sends a copy");
+        const cleared = await api(base, "/admin/settings/notify", { method: "POST", cookie, body: { topic: "" } });
+        assert.match(cleared.headers.get("location"), /saved=ntfy/, "a blank topic is saved");
+        const empty = await api(base, "/admin/settings", { cookie });
+        assert.match(empty.text, /name="topic" maxlength="64" value=""/, "the topic can be cleared");
+    }, {
+        mail: {
+            async sendConfirmation(message) {
+                sent.push(message);
+            },
+        },
+    });
+});
+
+test("a notice is posted to ntfy as json", async () => {
+    const calls = [];
+    const mailer = createMailer({
+        fetch: async (url, options) => {
+            calls.push({ url, body: options.body, type: options.headers["Content-Type"] });
+            return { ok: true };
+        },
+    });
+    const result = await mailer.sendConfirmation({
+        to: "bsb-owner-topic1",
+        server: "https://ntfy.example",
+        subject: "Tuesday",
+        text: "10:00 Pat",
+        click: "https://shop.example/admin/reset/abc",
+    });
+    assert.equal(result.sent, true, "a 2xx from ntfy counts as sent");
+    assert.equal(calls[0].url, "https://ntfy.example", "the post goes to the saved server");
+    assert.equal(calls[0].type, "application/json", "the body is json");
+    const payload = JSON.parse(calls[0].body);
+    assert.equal(payload.topic, "bsb-owner-topic1", "the topic is the destination");
+    assert.equal(payload.title, "Tuesday", "the title is the subject");
+    assert.equal(payload.message, "10:00 Pat", "the message is the list");
+    assert.equal(payload.click, "https://shop.example/admin/reset/abc", "a reset link can be opened from the phone");
+    const refused = createMailer({
+        fetch: async () => ({ ok: false }),
+    });
+    const failed = await refused.sendConfirmation({ to: "bsb-owner-topic1", server: "https://ntfy.sh", subject: "No", text: "No" });
+    assert.equal(failed.sent, false, "a refused post is not marked sent");
 });

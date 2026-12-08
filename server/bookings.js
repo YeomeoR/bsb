@@ -29,6 +29,23 @@ function staffName(db, staffId) {
     return staff ? staff.name : null;
 }
 
+function cutKind(name) {
+    // the pattern follows the service, and an unknown name stays solid like an adult cut
+    const text = String(name || "").toLowerCase();
+    if (text.includes("senior")) return "senior";
+    if (text.includes("child")) return "child";
+    if (text.includes("beard")) return "beard";
+    if (text.includes("gent")) return "adult";
+    return "";
+}
+
+function barService(booking) {
+    const kinds = [...new Set((booking.items || []).map((item) => cutKind(item.name)).filter(Boolean))];
+    if (kinds.length === 0) return "adult";
+    if (kinds.length === 1) return kinds[0];
+    return "mix";
+}
+
 function serviceLabel(booking) {
     if (booking.items && booking.items.length) return booking.items.map((item) => item.name).join(" + ");
     return booking.item ? booking.item.name : null;
@@ -119,6 +136,10 @@ function createHold(db, { optionId, optionIds, start, now, timeZone }) {
         const match = offered.slots.find((slot) => new Date(slot.start).getTime() === parsed.getTime());
         if (!match) throw new ApiError("unavailable", "That time is not free.", 409);
         const staff = activeStaff(db);
+        // the free list is not the lock; the chair is checked again in this same transaction
+        if (isBusy(db, staff.id, new Date(match.start), new Date(match.end), now)) {
+            throw new ApiError("taken", "That time has just been taken.", 409);
+        }
         const reference = newReference(db);
         const holdExpires = new Date(now.getTime() + settingsLead(db).hold * 60000);
         const info = db.prepare(`
@@ -235,6 +256,10 @@ function createOwnerBooking(db, { optionId, optionIds, start, customer, source, 
         const match = offered.slots.find((slot) => new Date(slot.start).getTime() === parsed.getTime());
         if (!match) throw new ApiError("unavailable", "That time is not free.", 409);
         const staff = activeStaff(db);
+        // the free list is not the lock; the chair is checked again in this same transaction
+        if (isBusy(db, staff.id, new Date(match.start), new Date(match.end), now)) {
+            throw new ApiError("taken", "That time has just been taken.", 409);
+        }
         const reference = newReference(db);
         const customerId = upsertCustomer(db, customer, now);
         const info = db.prepare(`
@@ -417,8 +442,10 @@ function chartModel(db, now, timeZone, range = null) {
             date: when.date,
             kind: "booking",
             status: booking.status,
+            service: barService(booking),
             startMin,
             span,
+            who,
             label: `${when.time} ${who}`,
             title: `${when.time}–${end.time} ${serviceLabel(booking) || "Booking"}`,
             href: `/admin/bookings/${booking.id}`,
@@ -438,6 +465,7 @@ function chartModel(db, now, timeZone, range = null) {
             status: "block",
             startMin,
             span,
+            who: reason,
             label: `${when.time} ${reason}`,
             title: `${when.time}–${end.time} ${reason}`,
             href: `/admin?date=${when.date}`,
@@ -482,8 +510,10 @@ function chartModel(db, now, timeZone, range = null) {
         list.push({
             kind: bar.kind,
             status: bar.status,
+            service: bar.service || "",
             start: bar.startMin - axisStart,
             span: bar.span,
+            who: bar.who || "",
             label: bar.label,
             title: bar.title,
             href: bar.href,

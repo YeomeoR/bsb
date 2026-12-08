@@ -16,6 +16,9 @@ const {
     readMethod,
     readStatus,
     readSource,
+    readNtfyTopic,
+    readNtfyServer,
+    readResetToken,
     penceFromPounds,
     normaliseReference,
     clean,
@@ -56,8 +59,22 @@ const {
 const { listBetween: bookingsBetween } = require("../bookings");
 const { TEMPLATE, bookingsCsv, paymentsCsv, expensesCsv, summaryCsv } = require("../csv");
 const { homePage, bookChoices, bookTimes, holdPage, lookupPage, bookingPage } = require("../pages/public");
-const { deliverConfirmation } = require("../mail");
-const { loginPage, dayPage, weekPage, chartPage, chartCss, bookingAdminPage, moneyPage, importPage } = require("../pages/admin");
+const { deliverConfirmation, deliverMessage, resetMessage } = require("../mail");
+const { saveNtfy, sendDiary } = require("../diaryMail");
+const {
+    loginPage,
+    dayPage,
+    weekPage,
+    chartPage,
+    chartCss,
+    bookingAdminPage,
+    moneyPage,
+    importPage,
+    settingsPage,
+    resetRequestPage,
+    resetPasswordPage,
+    resetExpiredPage,
+} = require("../pages/admin");
 const { notFoundPage } = require("../pages/layout");
 
 function page(res, html, status = 200) {
@@ -67,6 +84,20 @@ function page(res, html, status = 200) {
 
 function noticeFrom(req) {
     return messageFor(req.query.error) || savedFor(req.query.saved);
+}
+
+function requestOrigin(req) {
+    const configured = process.env.PUBLIC_ORIGIN || "";
+    if (/^https?:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(configured)) return configured.replace(/\/$/, "");
+    const host = req.get("host") || "";
+    if (!/^[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(host)) return "";
+    const remote = (req.socket && req.socket.remoteAddress) || "";
+    const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+    const forwarded = req.get("x-forwarded-proto");
+    let proto = req.protocol || "http";
+    // the tunnel terminates https. only a localhost peer may say so.
+    if (loopback && (forwarded === "https" || forwarded === "http")) proto = forwarded;
+    return `${proto}://${host}`;
 }
 
 function safeReturn(value, fallback) {
@@ -280,8 +311,7 @@ function mountHtml(app, { db, auth, mail }) {
             if (existing && existing.status === "confirmed") return res.redirect(303, `/booking/${reference}`);
             confirmBooking(db, { reference, customer, now: req.now });
             const booked = getByReference(db, reference);
-            await deliverConfirmation(mail, {
-                to: booked.customer && booked.customer.email,
+            await deliverConfirmation(mail, db, {
                 view: presentPublic(db, booked, req.now, req.zone),
                 shop: shopView(db, req.now),
             });
@@ -368,8 +398,7 @@ function mountHtml(app, { db, auth, mail }) {
         try {
             rescheduleBooking(db, { reference, start, now: req.now, timeZone: req.zone });
             const booked = getByReference(db, reference);
-            await deliverConfirmation(mail, {
-                to: booked.customer && booked.customer.email,
+            await deliverConfirmation(mail, db, {
                 view: presentPublic(db, booked, req.now, req.zone),
                 shop: shopView(db, req.now),
             });
@@ -408,8 +437,104 @@ function mountHtml(app, { db, auth, mail }) {
     }));
 
     app.post("/admin/logout", auth.requireAdmin, wrap((req, res) => {
-        auth.clear(res);
+        auth.clear(res, req);
         res.redirect(303, "/admin/login");
+    }));
+
+    app.get("/admin/settings", auth.requireAdmin, wrap((req, res) => {
+        const row = db.prepare("SELECT ntfy_topic, ntfy_server, diary_sent_on, timezone FROM settings WHERE id = 1").get();
+        page(res, settingsPage({
+            topic: row.ntfy_topic || "",
+            server: row.ntfy_server || "https://ntfy.sh",
+            lastSent: row.diary_sent_on ? displayDate(row.diary_sent_on, row.timezone) : "",
+            notice: noticeFrom(req),
+        }));
+    }));
+
+    // app.post("/admin/settings/email", auth.requireAdmin, wrap((req, res) => {
+    //     const email = readEmail(req.body && req.body.email);
+    //     if (email == null) return res.redirect(303, "/admin/settings?error=invalid");
+    //     saveDiaryEmail(db, email);
+    //     return res.redirect(303, "/admin/settings?saved=email");
+    // }));
+    app.post("/admin/settings/notify", auth.requireAdmin, wrap((req, res) => {
+        const topic = readNtfyTopic(req.body && req.body.topic);
+        const server = readNtfyServer(req.body && req.body.server);
+        if (topic == null || server == null) return res.redirect(303, "/admin/settings?error=invalid");
+        saveNtfy(db, topic, server);
+        return res.redirect(303, "/admin/settings?saved=ntfy");
+    }));
+
+    app.post("/admin/diary/send", auth.requireAdmin, wrap(async (req, res) => {
+        const result = await sendDiary(db, mail, req.now);
+        if (!result.sent) {
+            const code = result.reason === "no-address" ? "invalid" : "mail";
+            return res.redirect(303, `/admin/settings?error=${code}`);
+        }
+        return res.redirect(303, "/admin/settings?saved=diary");
+    }));
+
+    app.post("/admin/password", auth.requireAdmin, wrap((req, res) => {
+        const body = req.body || {};
+        const result = auth.changePassword({
+            current: body.current,
+            next: body.next,
+            again: body.again,
+            ip: clientIp(req),
+        });
+        if (result !== "ok") {
+            const code = result === "bad" ? "login" : result;
+            return res.redirect(303, `/admin/settings?error=${code}`);
+        }
+        auth.issue(res);
+        return res.redirect(303, "/admin/settings?saved=password");
+    }));
+
+    app.get("/admin/reset", wrap((req, res) => {
+        page(res, resetRequestPage({ notice: noticeFrom(req) }));
+    }));
+
+    app.post("/admin/reset-request", wrap(async (req, res) => {
+        const outcome = auth.beginReset(clientIp(req));
+        if (outcome.status === "locked") return res.redirect(303, "/admin/reset?error=locked");
+        if (outcome.status !== "ready") return res.redirect(303, "/admin/reset?saved=reset_sent");
+        const origin = requestOrigin(req);
+        if (!origin) {
+            auth.cancelReset();
+            return res.redirect(303, "/admin/reset?error=mail");
+        }
+        const result = await deliverMessage(mail, resetMessage({
+            to: outcome.topic,
+            server: outcome.server,
+            url: `${origin}/admin/reset/${outcome.token}`,
+            shopName: outcome.shopName,
+        }));
+        if (!result.sent) {
+            auth.cancelReset();
+            return res.redirect(303, "/admin/reset?error=mail");
+        }
+        return res.redirect(303, "/admin/reset?saved=reset_sent");
+    }));
+
+    app.get("/admin/reset/:token", wrap((req, res) => {
+        const token = readResetToken(req.params.token);
+        if (!token || !auth.resetOpen(token)) {
+            return page(res, resetExpiredPage({
+                notice: noticeFrom(req) || messageFor("reset_bad"),
+            }), 400);
+        }
+        page(res, resetPasswordPage({ token, notice: noticeFrom(req) }));
+    }));
+
+    app.post("/admin/reset/:token", wrap((req, res) => {
+        const token = readResetToken(req.params.token);
+        if (!token) return res.redirect(303, "/admin/reset?error=reset_bad");
+        const body = req.body || {};
+        const result = auth.finishReset({ token, next: body.next, again: body.again });
+        if (result === "reset_bad") return res.redirect(303, "/admin/reset?error=reset_bad");
+        if (result !== "ok") return res.redirect(303, `/admin/reset/${token}?error=${result}`);
+        auth.issue(res);
+        return res.redirect(303, "/admin?saved=password");
     }));
 
     app.get("/admin", auth.requireAdmin, wrap((req, res) => {

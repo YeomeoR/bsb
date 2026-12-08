@@ -50,16 +50,44 @@ const HOURS = [
 
 const CATEGORIES = ["Rent", "Stock", "Utilities", "Insurance", "Equipment", "Other"];
 
+function lockDown(dbPath) {
+    if (dbPath === ":memory:") return;
+    const resolved = path.resolve(dbPath);
+    // the file holds the password hash and customer phones
+    if (fs.existsSync(resolved)) fs.chmodSync(resolved, 0o600);
+    for (const suffix of ["-wal", "-shm"]) {
+        const extra = `${resolved}${suffix}`;
+        if (fs.existsSync(extra)) fs.chmodSync(extra, 0o600);
+    }
+    const dir = path.dirname(resolved);
+    const holdsCode = fs.existsSync(path.join(dir, "package.json"));
+    if (!holdsCode) fs.chmodSync(dir, 0o700);
+}
+
+function migrate(db) {
+    const columns = db.prepare("PRAGMA table_info(settings)").all().map((row) => row.name);
+    // a database created before the morning list has the table already, so the columns are added here
+    if (!columns.includes("diary_email")) db.exec("ALTER TABLE settings ADD COLUMN diary_email TEXT");
+    if (!columns.includes("diary_sent_on")) db.exec("ALTER TABLE settings ADD COLUMN diary_sent_on TEXT");
+    // notices moved from email to ntfy, so an existing shop needs the columns beside the create script
+    if (!columns.includes("ntfy_topic")) db.exec("ALTER TABLE settings ADD COLUMN ntfy_topic TEXT");
+    if (!columns.includes("ntfy_server")) db.exec("ALTER TABLE settings ADD COLUMN ntfy_server TEXT");
+}
+
 function openDatabase(dbPath) {
     if (dbPath !== ":memory:") {
         fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
     }
     const db = new Database(dbPath);
     db.pragma("foreign_keys = ON");
+    // deleted session ids and reset hashes should not linger in free pages
+    db.pragma("secure_delete = ON");
     if (dbPath !== ":memory:") db.pragma("journal_mode = WAL");
     db.pragma("busy_timeout = 5000");
     db.exec(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+    migrate(db);
     seed(db);
+    lockDown(dbPath);
     return db;
 }
 
@@ -113,15 +141,20 @@ function seed(db) {
     insert();
 }
 
+function acceptablePassword(password) {
+    return typeof password === "string"
+        && password.length >= 10
+        && password.length <= 200
+        && !REFUSED_PASSWORDS.has(password);
+}
+
 function ensureAdmin(db, password, rounds = 12) {
     const existing = db.prepare("SELECT id FROM admin_user WHERE id = 1").get();
     if (existing) return false;
-    if (typeof password !== "string" || password.length < 10 || password.length > 200 || REFUSED_PASSWORDS.has(password)) {
-        return false;
-    }
+    if (!acceptablePassword(password)) return false;
     const hash = bcrypt.hashSync(password, rounds);
     db.prepare("INSERT INTO admin_user (id, password_hash) VALUES (1, ?)").run(hash);
     return true;
 }
 
-module.exports = { openDatabase, ensureAdmin };
+module.exports = { openDatabase, ensureAdmin, acceptablePassword };

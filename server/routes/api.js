@@ -147,7 +147,9 @@ function mountApi(app, { db, auth, mail }) {
             durationMinutes: offered.durationMinutes,
             serviceName: offered.serviceName,
             optionName: offered.optionName,
+            // slots is only free time. taken is optional and must not be booked.
             slots: offered.slots,
+            taken: offered.taken,
         });
     }));
 
@@ -188,8 +190,7 @@ function mountApi(app, { db, auth, mail }) {
             throw err;
         }
         const booked = getByReference(db, reference);
-        await deliverConfirmation(mail, {
-            to: booked.customer && booked.customer.email,
+        await deliverConfirmation(mail, db, {
             view: presentPublic(db, booked, req.now, req.zone),
             shop: shopView(db, req.now),
         });
@@ -213,8 +214,7 @@ function mountApi(app, { db, auth, mail }) {
         if (!reference || typeof start !== "string") throw new ApiError("invalid", "Choose a time.", 400);
         rescheduleBooking(db, { reference, start, now: req.now, timeZone: req.zone });
         const booked = getByReference(db, reference);
-        await deliverConfirmation(mail, {
-            to: booked.customer && booked.customer.email,
+        await deliverConfirmation(mail, db, {
             view: presentPublic(db, booked, req.now, req.zone),
             shop: shopView(db, req.now),
         });
@@ -240,7 +240,7 @@ function mountApi(app, { db, auth, mail }) {
     const admin = expressAdmin(auth);
 
     admin.post("/logout", wrap((req, res) => {
-        auth.clear(res);
+        auth.clear(res, req);
         res.json({ ok: true });
     }));
 

@@ -9,6 +9,18 @@ function saturdayNote(text) {
     return ` <em class="sat-price">(${esc(text)})</em>`;
 }
 
+function cutPhoto(name) {
+    // each service is a cut-out sticker; the hero keeps the wide chair crop
+    // "Seniors haircut": "cut-senior.jpg",
+    const file = {
+        "Seniors haircut": "cut-senior.png",
+        "Gents haircut": "cut-gents.png",
+        "Child haircut, up to 12": "cut-child.png",
+        "Beard trim": "cut-beard.png",
+    }[name] || "chair-hero.jpg";
+    return `/${file}?v=2`;
+}
+
 function priceLabel(option) {
     const weekday = esc(formatPounds(option.pricePence));
     if (option.saturdayPricePence != null && option.saturdayPricePence !== option.pricePence) {
@@ -20,19 +32,32 @@ function priceLabel(option) {
 function homePage({ shop, services, notice }) {
     const order = [1, 2, 3, 4, 5, 6, 0];
     const hours = order.map((weekday) => shop.hours.find((row) => row.weekday === weekday));
+    // const cards = services.map((service) => {
+    //     const href = service.options.length === 1
+    //         ? `/book?option=${service.options[0].id}`
+    //         : `/book?service=${service.id}`;
+    //     const prices = service.options.map((option) => (
+    //         `<li>${esc(option.name)} · ${priceLabel(option)} · ${esc(durationLabel(option.durationMinutes))}</li>`
+    //     )).join("");
+    //     return `<article class="card">...</article>`;
+    // }).join("");
+    // one row per service, the same shape as the original site: name, price, time, a picture of the chair
     const cards = services.map((service) => {
         const href = service.options.length === 1
             ? `/book?option=${service.options[0].id}`
             : `/book?service=${service.id}`;
         const prices = service.options.map((option) => (
-            `<li>${esc(option.name)} · ${priceLabel(option)} · ${esc(durationLabel(option.durationMinutes))}</li>`
-        )).join("");
-        return `<article class="card">
-          <h2>${esc(service.name)}</h2>
-          <p>${esc(service.description)}</p>
-          <ul>${prices}</ul>
-          <a class="button" href="${href}">Book</a>
-        </article>`;
+            `${esc(option.name)} · ${priceLabel(option)} · ${esc(durationLabel(option.durationMinutes))}`
+        )).join("<br>");
+        // <img src="/chair-hero.jpg?v=1" width="2200" height="980" alt="">
+        return `<a class="menu-row" href="${href}">
+          <img src="${cutPhoto(service.name)}" width="1024" height="1024" alt="">
+          <span>
+            <strong>${esc(service.name)}</strong>
+            <span class="menu-note">${esc(service.description)}</span>
+            <span class="menu-price">${prices}</span>
+          </span>
+        </a>`;
     }).join("");
     const hourRows = hours.map((row) => (
         `<tr><th scope="row">${esc(row.name)}</th><td>${row.closed ? "Closed" : `${esc(row.opensAt)}–${esc(row.closesAt)}`}</td></tr>`
@@ -44,20 +69,36 @@ function homePage({ shop, services, notice }) {
         title: "Bridge Street Barbers",
         wide: true,
         notice,
-        body: `<section class="hero">
-          <img class="hero-chair" src="/chair.jpg?v=2" width="1156" height="1500" alt="The chair at Bridge Street Barbers">
-          <div class="hero-copy">
-            <p class="eyebrow">${esc(shop.address)} · <a href="tel:+447950119468">${esc(shop.phone)}</a></p>
+        // <img class="hero-chair" src="/chair.jpg?v=2" ...>
+        // the wide crop is the same photograph the original site uses across the top
+        body: `<figure class="hero-bleed">
+          <img src="/chair-hero.jpg?v=1" width="2200" height="980" alt="The chair at Bridge Street Barbers">
+        </figure>
+        <section class="intro">
+          <div>
             <h1>${esc(shop.name)}</h1>
+            <p class="eyebrow">${esc(shop.address)} · <a href="tel:+447950119468">${esc(shop.phone)}</a></p>
             <p class="hero-open">${esc(shop.openingLine)}</p>
             <p class="lead">${esc(shop.saturdayRule)} You pay at the shop. Cancel up to ${esc(leadLabel(shop.cancellationLeadMinutes))} before.</p>
-            <p class="hero-actions">
-              <a class="button" href="/book">Book a chair</a>
-            </p>
           </div>
+          <p class="hero-actions">
+            <a class="button" href="/book">Book</a>
+            <a class="button button-line" href="/booking">My booking</a>
+          </p>
         </section>
-        <h2>The menu</h2>
-        <div class="cards">${cards}</div>
+        <h2>Service menu</h2>
+        <div class="menu-list">${cards}</div>
+        <h2>The shop</h2>
+        <div class="shop-band">
+          <figure>
+            <img src="/chair.jpg?v=2" width="1156" height="1500" alt="The whole chair, with its chrome footboard">
+            <figcaption>The chair. Vintage hydraulic, diamond stitched and piped in red, square chrome arms, ribbed footboard.</figcaption>
+          </figure>
+          <figure>
+            <img src="/tools.jpg?v=1" width="1600" height="1067" alt="Clippers, scissors, a razor and a comb">
+            <figcaption>Clippers, scissors, a razor and a comb. The nearest chair still made is the Takara Belmont Elegance 225 Diamond Stitch, in black with white piping.</figcaption>
+          </figure>
+        </div>
         <h2>Hours</h2>
         <table class="hours"><tbody>${hourRows}</tbody></table>`,
     });
@@ -84,6 +125,7 @@ function bookChoices({ shop, services, serviceId, notice }) {
             </a></li>`
         )).join("");
         return `<section class="choice">
+          <img src="${cutPhoto(service.name)}" width="1024" height="1024" alt="">
           <h2>${esc(service.name)}</h2>
           ${service.description ? `<p>${esc(service.description)}</p>` : ""}
           <ul class="picks">${rows}</ul>
@@ -193,13 +235,19 @@ function bookTimes({ shop, options, catalogue = [], date, calendar, availability
             ? ""
             : `<p>${esc(availability.message || "No times left that day.")}</p>`;
         const post = moving ? `/booking/${esc(moving.reference)}/reschedule` : "/book/hold";
-        const buttons = availability.slots.map((slot) => (
-            `<form method="post" action="${post}">
+        const rows = [
+            ...availability.slots.map((slot) => ({ ...slot, free: true })),
+            ...(availability.taken || []).map((slot) => ({ ...slot, free: false })),
+        ].sort((a, b) => (a.start < b.start ? -1 : 1));
+        const buttons = rows.map((slot) => {
+            // a taken chair is not a form, so it cannot be posted by someone else
+            if (!slot.free) return `<button type="button" disabled aria-label="${esc(slot.label)} taken">${esc(slot.label)}</button>`;
+            return `<form method="post" action="${post}">
               ${moving ? "" : options.map((option) => `<input type="hidden" name="optionId" value="${option.id}">`).join("")}
               <input type="hidden" name="start" value="${esc(slot.start)}">
               <button type="submit">${esc(slot.label)}</button>
-            </form>`
-        )).join("");
+            </form>`;
+        }).join("");
         // const when = selected ? `${selected.name} ${selected.number}` : date;
         // the chosen day can sit in a month the calendar has paged away from
         const when = selected ? `${selected.name} ${selected.number}` : shortDate(date, shop.timezone);
@@ -259,7 +307,8 @@ function holdPage({ shop, booking, notice, now }) {
           <label>First name <input name="firstName" autocomplete="given-name" required maxlength="60"></label>
           <label>Last name <input name="lastName" autocomplete="family-name" required maxlength="60"></label>
           <label>Phone <input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
-          <label>Email, if you want one <input name="email" type="email" autocomplete="email" maxlength="120"></label>
+          <!-- <label>Email, if you want one <input name="email" type="email" autocomplete="email" maxlength="120"></label> -->
+          <label>Email, optional <input name="email" type="email" autocomplete="email" maxlength="120"></label>
           <label>Note for Neil <textarea name="note" maxlength="500"></textarea></label>
           <button type="submit">Confirm booking</button>
         </form>`,

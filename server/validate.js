@@ -90,6 +90,35 @@ function readSource(value) {
     return null;
 }
 
+function readNtfyTopic(value) {
+    if (value == null || String(value).trim() === "") return "";
+    const topic = String(value).trim();
+    // a short name on the public server can be subscribed to by anyone
+    if (!/^[A-Za-z0-9_-]{12,64}$/.test(topic)) return null;
+    return topic;
+}
+
+function readNtfyServer(value) {
+    if (value == null || String(value).trim() === "") return "https://ntfy.sh";
+    const server = String(value).trim().replace(/\/$/, "");
+    if (/^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(server)) return server;
+    // a shop server on this machine is allowed. other http hosts are not.
+    if (/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/.test(server)) return server;
+    return null;
+}
+
+function readEmail(value) {
+    if (value == null || String(value).trim() === "") return "";
+    const email = clean(String(value), 3, 120);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+    return email;
+}
+
+function readResetToken(value) {
+    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{40,80}$/.test(value)) return null;
+    return value;
+}
+
 function normaliseReference(value) {
     if (typeof value !== "string") return null;
     const reference = value.trim().toLowerCase().replace(/[\s-]/g, "");
@@ -109,5 +138,9 @@ module.exports = {
     readMethod,
     readStatus,
     readSource,
+    readEmail,
+    readNtfyTopic,
+    readNtfyServer,
+    readResetToken,
     normaliseReference,
 };

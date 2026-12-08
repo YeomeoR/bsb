@@ -2,6 +2,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const { openDatabase, ensureAdmin } = require("../server/db");
 const { localToUtc, formatLocal, weekdayNumber } = require("../server/time");
 const { priceForOption, listSlots } = require("../server/slots");
@@ -98,6 +101,7 @@ test("a confirmed booking blocks that chair and the next slot stays free", () =>
     );
     const again = listSlots(database, { optionId: gents.id, date: "2026-12-08", now: NOW, timeZone: ZONE });
     assert.ok(!again.slots.some((item) => item.label === "12:20"), "the booked time is no longer offered");
+    assert.ok(again.taken.some((item) => item.label === "12:20"), "the booked time is listed so the page can keep it closed");
     assert.ok(again.slots.some((item) => item.label === "12:40"), "the next 20 minutes stays free");
     const two = optionBy(database, "Gents haircut", "2 people");
     const longer = listSlots(database, { optionId: two.id, date: "2026-12-08", now: NOW, timeZone: ZONE });
@@ -221,11 +225,14 @@ test("the chart places every booking on its day and time", () => {
     const sam = tue.bars.find((bar) => bar.label.includes("Sam Chart"));
     assert.equal(sam.start, (12 * 60 + 20) - (7 * 60 + 40), "12:20 is 280 minutes after 07:40");
     assert.equal(sam.span, 20, "the gents cut lasts 20 minutes");
+    assert.equal(sam.service, "adult", "a gents cut is marked as an adult");
+    assert.equal(sam.who, "Sam Chart", "the chart row can show the name without the time");
     assert.ok(tue.bars.some((bar) => bar.status === "cancelled" && bar.label.includes("Ned Gone")), "a cancelled cut keeps its time");
     const sat = chart.days.find((day) => day.date === "2026-12-12");
     const ada = sat.bars.find((bar) => bar.label.includes("Ada Saturday"));
     assert.equal(ada.start, 0, "Saturday 07:40 sits on the left edge");
     assert.equal(ada.span, 20, "the saturday cut lasts 20 minutes");
+    assert.equal(ada.service, "senior", "a seniors cut is marked for stripes");
     const wed = chart.days.find((day) => day.date === "2026-12-09");
     const lunch = wed.bars.find((bar) => bar.kind === "block");
     assert.equal(lunch.start, (13 * 60) - (7 * 60 + 40), "13:00 is 320 minutes after 07:40");
@@ -236,6 +243,15 @@ test("the chart places every booking on its day and time", () => {
     const thisWeek = chart.days.filter((day) => day.date >= "2026-11-30" && day.date <= "2026-12-06");
     assert.equal(thisWeek.length, 7, "the chart includes all seven days of the current week");
     assert.ok(chart.days.some((day) => day.date === "2026-12-12"), "a booking after Sunday stays on the chart");
+});
+
+test("the database file is not readable by other accounts", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bsb-db-"));
+    const file = path.join(dir, "bsb.sqlite");
+    const database = openDatabase(file);
+    database.close();
+    assert.equal(fs.statSync(file).mode & 0o077, 0, "other accounts cannot read the database file");
+    assert.equal(fs.statSync(dir).mode & 0o077, 0, "other accounts cannot list the database directory");
 });
 
 test("a short or placeholder password does not become the owner login", () => {

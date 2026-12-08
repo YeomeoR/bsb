@@ -17,6 +17,7 @@ function layout({ title, body, admin = false, notice = null, wide = false, extra
             <a href="/admin/chart">Chart</a>
             <a href="/admin/money">Money</a>
             <a href="/admin/import">Import</a>
+            <a href="/admin/settings">Settings</a>
             <form method="post" action="/admin/logout"><button class="linkish" type="submit">Sign out</button></form>
           </nav>`
         // <a href="tel:+447950119468">07950 119468</a>
@@ -31,7 +32,7 @@ function layout({ title, body, admin = false, notice = null, wide = false, extra
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
-<link rel="stylesheet" href="/styles.css?v=26">
+<link rel="stylesheet" href="/styles.css?v=41">
 ${extraHead}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>

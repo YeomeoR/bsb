@@ -129,6 +129,8 @@ function listSlots(db, { optionId, optionIds, date, now, timeZone, includePast =
         optionName: visit.optionName,
         items: visit.items,
         slots: [],
+        // taken stays off the free list so an older client cannot treat it as bookable
+        taken: [],
     };
     if (!hours || hours.closed || !hours.opens_at || !hours.closes_at) {
         return { ...result, closed: true, message: "Closed" };
@@ -148,16 +150,22 @@ function listSlots(db, { optionId, optionIds, date, now, timeZone, includePast =
     const openMinutes = toMinutes(hours.opens_at);
     const closeMinutes = toMinutes(hours.closes_at);
     const slots = [];
+    const taken = [];
     for (let minute = openMinutes; minute + visit.durationMinutes <= closeMinutes; minute += settings.slot_minutes) {
         const label = fromMinutes(minute);
         const start = localToUtc(date, label, timeZone);
         const end = new Date(start.getTime() + visit.durationMinutes * 60000);
         if (!includePast && start <= now) continue;
-        if (isBusy(db, staff.id, start, end, now, ignoreId)) continue;
-        slots.push({ start: start.toISOString(), end: end.toISOString(), label });
+        const entry = { start: start.toISOString(), end: end.toISOString(), label };
+        // a busy chair is returned separately so the page can show it without making it a control
+        if (isBusy(db, staff.id, start, end, now, ignoreId)) {
+            taken.push(entry);
+            continue;
+        }
+        slots.push(entry);
     }
     if (slots.length === 0) result.message = "No times left that day.";
-    return { ...result, slots };
+    return { ...result, slots, taken };
 }
 
 module.exports = { priceForOption, loadVisit, listSlots, isBusy, activeStaff, dayClosure, lastBookableDate };

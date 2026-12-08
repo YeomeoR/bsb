@@ -19,11 +19,18 @@ function loginPage({ notice }) {
     return layout({
         title: "Owner sign in",
         notice,
-        body: `<h1>Owner sign in</h1>
-        <form method="post" action="/admin/login" class="stack">
-          <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-          <button type="submit">Sign in</button>
-        </form>`,
+        // <h1>Owner sign in</h1>
+        // <form method="post" action="/admin/login" class="stack">
+        //   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        //   <button type="submit">Sign in</button>
+        // </form>
+        body: `<div class="gate">
+          <form method="post" action="/admin/login" class="sign-in">
+            <input name="password" type="password" autocomplete="current-password" required aria-label="Password">
+            <button type="submit" aria-label="Sign in"></button>
+          </form>
+          <p class="reset-link"><a href="/admin/reset">Reset password</a></p>
+        </div>`,
     });
 }
 
@@ -180,12 +187,34 @@ function chartPage({ chart, notice, view = null, today = "" }) {
         const gaps = day.gaps.map((gap) => (
             `<span class="gantt-shut ${slotClass(gap.start, gap.span)}"></span>`
         )).join("");
-        const bars = day.bars.map((bar) => (
-            `<a class="bar bar-${esc(bar.status)} ${slotClass(bar.start, bar.span)}" href="${esc(bar.href)}" title="${esc(bar.title)}">${esc(bar.label)}</a>`
+        const bars = day.bars.map((bar) => {
+            // a block covers the hour, it is not a booking chip
+            if (bar.kind === "block") {
+                return `<a class="gantt-block ${slotClass(bar.start, bar.span)}" href="${esc(bar.href)}" title="${esc(bar.title)}"></a>`;
+            }
+            const cut = bar.service ? ` bar-${esc(bar.service)}` : "";
+            return `<a class="bar bar-${esc(bar.status)}${cut} ${slotClass(bar.start, bar.span)}" href="${esc(bar.href)}" title="${esc(bar.title)}">${esc(bar.label)}</a>`;
+        }).join("");
+        // const names = day.bars.map((bar) => (
+        //     `<a class="gantt-who" href="${esc(bar.href)}">${esc(bar.label)}</a>`
+        // )).join("");
+        // const who = day.bars.map((bar) => bar.label).join(", ");
+        // const names = day.bars.length
+        //     ? `<span class="gantt-names" title="${esc(who)}">${day.bars.map((bar) => (
+        //         `<a class="gantt-who" href="${esc(bar.href)}">${esc(bar.label)}</a>`
+        //     )).join("")}</span>`
+        //     : "";
+        // two names, then a count; the chip does not grow with the list
+        const people = day.bars.filter((bar) => bar.kind !== "block");
+        const shown = people.slice(0, 2);
+        const extra = people.length - shown.length;
+        const nameLinks = shown.map((bar) => (
+            `<a class="gantt-who" href="${esc(bar.href)}">${esc(bar.who || bar.label)}</a>`
         )).join("");
-        const names = day.bars.map((bar) => (
-            `<a class="gantt-who" href="${esc(bar.href)}">${esc(bar.label)}</a>`
-        )).join("");
+        const more = extra > 0
+            ? `<a class="gantt-more" href="/admin?date=${esc(day.date)}">+${extra} more</a>`
+            : "";
+        const names = nameLinks ? `<span class="gantt-names">${nameLinks}${more}</span>` : "";
         const nowLine = day.today && chart.nowAt != null ? `<span class="gantt-now now-at-${chart.nowAt}" title="Now"></span>` : "";
         const classes = ["gantt-row"];
         if (day.today) classes.push("gantt-today");
@@ -244,6 +273,13 @@ function chartPage({ chart, notice, view = null, today = "" }) {
           <li><i class="swatch bar-no_show"></i> No-show</li>
           <li><i class="swatch bar-cancelled"></i> Cancelled</li>
           <li><i class="swatch bar-block"></i> Blocked</li>
+        </ul>
+        <ul class="legend">
+          <li><i class="swatch bar-confirmed bar-adult"></i> Adult</li>
+          <li><i class="swatch bar-confirmed bar-senior"></i> Senior</li>
+          <li><i class="swatch bar-confirmed bar-child"></i> Child</li>
+          <li><i class="swatch bar-confirmed bar-beard"></i> Beard</li>
+          <li><i class="swatch bar-confirmed bar-mix"></i> More than one</li>
         </ul>
         <div class="gantt">
           <div class="gantt-head">
@@ -387,6 +423,80 @@ function moneyPage({ summary, payments, expenses, categories, today, notice }) {
     });
 }
 
+function settingsPage({ topic, server, lastSent, notice }) {
+    const sent = lastSent
+        ? `<p>Last morning list: ${esc(lastSent)}.</p>`
+        : `<p>The morning list has not been sent yet.</p>`;
+    // const send = email
+    //     ? `<form method="post" action="/admin/diary/send"><button type="submit">Send today's list</button></form>`
+    //     : "";
+    // the two submits share one row. a second form was a block, so the buttons touched.
+    const send = topic
+        ? `<button type="submit" formaction="/admin/diary/send">Send today's list</button>`
+        : "";
+    return layout({
+        title: "Settings",
+        admin: true,
+        notice,
+        body: `<h1>Settings</h1>
+        <h2>Notifications</h2>
+        <p>Bookings, the 07:00 list, and password resets are sent to this ntfy topic. Subscribe to the same topic in the ntfy app. The name is a secret. Leave it blank to stop the messages.</p>
+        ${sent}
+        <form method="post" action="/admin/settings/notify" class="stack">
+          <label>Topic <input name="topic" maxlength="64" value="${esc(topic)}" autocomplete="off" spellcheck="false"></label>
+          <label>Server <input name="server" maxlength="120" value="${esc(server)}" autocomplete="off" spellcheck="false"></label>
+          <div class="actions">
+            <button type="submit">Save</button>
+            ${send}
+          </div>
+        </form>
+        <h2>Password</h2>
+        <p>At least 10 characters. Changing it signs out every other session.</p>
+        <form method="post" action="/admin/password" class="stack">
+          <label>Current password <input name="current" type="password" required maxlength="200" autocomplete="current-password"></label>
+          <label>New password <input name="next" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+          <label>Repeat new password <input name="again" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+          <button type="submit">Change password</button>
+        </form>`,
+    });
+}
+
+function resetRequestPage({ notice }) {
+    return layout({
+        title: "Reset password",
+        notice,
+        body: `<div class="gate">
+          <form method="post" action="/admin/reset-request" class="stack">
+            <p>If an ntfy topic is saved, a reset link is sent there. The link works once, for 20 minutes.</p>
+            <button type="submit">Send a reset link</button>
+          </form>
+          <p class="reset-link"><a href="/admin/login">Back to sign in</a></p>
+        </div>`,
+    });
+}
+
+function resetPasswordPage({ token, notice }) {
+    return layout({
+        title: "Set a new password",
+        notice,
+        body: `<form method="post" action="/admin/reset/${esc(token)}" class="stack">
+          <h1>Set a new password</h1>
+          <p>At least 10 characters. This link works once.</p>
+          <label>New password <input name="next" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+          <label>Repeat new password <input name="again" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+          <button type="submit">Set password</button>
+        </form>`,
+    });
+}
+
+function resetExpiredPage({ notice }) {
+    return layout({
+        title: "Reset password",
+        notice,
+        body: `<p><a href="/admin/reset">Ask for another link</a></p>`,
+    });
+}
+
 function importPage({ result, notice }) {
     let report = "";
     if (result) {
@@ -409,4 +519,17 @@ function importPage({ result, notice }) {
     });
 }
 
-module.exports = { loginPage, dayPage, weekPage, chartPage, chartCss, bookingAdminPage, moneyPage, importPage };
+module.exports = {
+    loginPage,
+    dayPage,
+    weekPage,
+    chartPage,
+    chartCss,
+    bookingAdminPage,
+    moneyPage,
+    importPage,
+    settingsPage,
+    resetRequestPage,
+    resetPasswordPage,
+    resetExpiredPage,
+};

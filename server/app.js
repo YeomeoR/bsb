@@ -8,7 +8,7 @@ const { mountApi } = require("./routes/api");
 const { mountHtml } = require("./routes/html");
 const { layout, notFoundPage, serverErrorPage } = require("./pages/layout");
 
-function createApp({ db, sessionSecret, cookieSecure = false, now = () => new Date(), mail = null }) {
+function createApp({ db, sessionSecret, cookieSecure = false, now = () => new Date(), mail = null, passwordRounds = 12 }) {
     if (typeof sessionSecret !== "string" || sessionSecret.length < 16) {
         throw new Error("SESSION_SECRET must be at least 16 characters.");
     }
@@ -34,7 +34,8 @@ function createApp({ db, sessionSecret, cookieSecure = false, now = () => new Da
         dotfiles: "deny",
         maxAge: "1h",
     }));
-    const auth = createAuth({ secret: sessionSecret, cookieSecure });
+    // the shop uses cost 12. a test can pass a lower cost so the suite stays quick.
+    const auth = createAuth({ secret: sessionSecret, cookieSecure, db, passwordRounds });
     const ctx = { db, auth, mail };
     mountApi(app, ctx);
     mountHtml(app, ctx);
